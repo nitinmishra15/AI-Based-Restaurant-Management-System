@@ -35,6 +35,7 @@ export const API_ENDPOINTS = {
   // AI & Predictions
   RECOMMENDATIONS: `${API_BASE_URL}/api/recommendations`,
   PREDICTION: `${API_BASE_URL}/api/prediction`,
+   CHAT: `${API_BASE_URL}/api/chat`,
 };
 
 /**

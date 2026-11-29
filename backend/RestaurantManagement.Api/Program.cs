@@ -64,6 +64,8 @@ namespace RestaurantManagement.Api
             builder.Services.AddScoped<IOfferPredictionService>(sp => sp.GetRequiredService<RestaurantAiServices>());
             builder.Services.AddScoped<IInventoryPredictionService>(sp => sp.GetRequiredService<RestaurantAiServices>());
 
+            builder.Services.AddHttpClient<IMenuChatService, MenuChatService>();
+
             // 5. Configure JWT Authentication
             var jwtSettings = builder.Configuration.GetSection("Jwt");
             var secretKey = jwtSettings["SecretKey"] ?? "SuperSecretKeyForRestaurantManagementSystem123!";
