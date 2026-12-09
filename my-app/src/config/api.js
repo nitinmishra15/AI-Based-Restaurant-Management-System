@@ -27,7 +27,7 @@ export const API_ENDPOINTS = {
   
   // Offers
   OFFERS: `${API_BASE_URL}/api/Offer`,
-  OFFERS_AI: `${API_BASE_URL}/api/offers`,
+  DYNAMIC_OFFERS: `${API_BASE_URL}/api/offers/dynamic-cart`,
   
   // Staff
   STAFF: `${API_BASE_URL}/api/Staff`,
@@ -35,7 +35,7 @@ export const API_ENDPOINTS = {
   // AI & Predictions
   RECOMMENDATIONS: `${API_BASE_URL}/api/recommendations`,
   PREDICTION: `${API_BASE_URL}/api/prediction`,
-   CHAT: `${API_BASE_URL}/api/chat`,
+  CHAT: `${API_BASE_URL}/api/chat`,
 };
 
 /**
