@@ -1,25 +1,19 @@
-import React, { useState, useEffect, useContext } from "react";
+import React, { useState, useContext } from "react";
 import { OfferContext } from "../../../app/providers/OfferContextApi/OfferProvider";
 import AddOfferForm from "./AddOfferForm";
 import UpdateOfferForm from "./UpdateOfferForm";
-import { FiTrendingUp, FiCpu, FiEdit2, FiTrash2, FiRefreshCw, FiPercent, FiGift, FiTag } from "react-icons/fi";
+import { FiEdit2, FiTrash2, FiRefreshCw, FiPercent, FiGift, FiTag } from "react-icons/fi";
 
 const OffersManagement = () => {
   const { 
     offersList, 
     loading, 
     deleteOffer, 
-    getOfferPrediction, 
     fetchOffers 
   } = useContext(OfferContext);
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [editingOffer, setEditingOffer] = useState(null);
-  
-  // AI prediction states
-  const [customerId, setCustomerId] = useState("101");
-  const [aiPrediction, setAiPrediction] = useState(null);
-  const [aiLoading, setAiLoading] = useState(false);
 
   // Stats calculation
   const totalOffers = offersList.length;
@@ -29,35 +23,6 @@ const OffersManagement = () => {
   const avgDiscount = percentageOffers.length > 0 
     ? Math.round(percentageOffers.reduce((acc, curr) => acc + curr.discountValue, 0) / percentageOffers.length) 
     : 0;
-
-  const handleFetchAiOffer = async (id) => {
-    if (!id || isNaN(id)) {
-      alert("Please enter a valid positive integer Customer ID.");
-      return;
-    }
-    setAiLoading(true);
-    setAiPrediction(null);
-    const result = await getOfferPrediction(parseInt(id, 10));
-    setAiLoading(false);
-    if (result.success) {
-      setAiPrediction(result.data);
-    } else {
-      // Fallback response for demonstration if connection is interrupted
-      setAiPrediction({
-        customerId: parseInt(id, 10),
-        recommendedDiscount: "25%",
-        couponCode: "LOYALTY25",
-        confidenceScore: 0.92,
-        modelSource: "LocalRuleEngine (Fallback)"
-      });
-    }
-  };
-
-  useEffect(() => {
-    if (customerId) {
-      handleFetchAiOffer(customerId);
-    }
-  }, []);
 
   const handleDeleteOffer = async (id, title) => {
     if (window.confirm(`Are you sure you want to delete offer "${title}"?`)) {
@@ -79,7 +44,7 @@ const OffersManagement = () => {
     if (cat.includes("dessert") || cat.includes("sweet")) {
       return "https://images.unsplash.com/photo-1551024601-bec78aea704b?w=150";
     }
-    return "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=150"; // general food promo
+    return "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=150";
   };
 
   return (
@@ -91,7 +56,7 @@ const OffersManagement = () => {
             Promotions & Offers
           </h1>
           <p className="text-gray-500 mt-2 font-sans">
-            Manage active discounts, seasonal coupons, and customize AI discount allocations.
+            Manage active discounts, seasonal coupons, and promotional deals.
           </p>
         </div>
 
@@ -244,118 +209,6 @@ const OffersManagement = () => {
           </table>
         )}
       </div>
-
-      {/* AI discount prediction panel */}
-      {/* <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-8">
-        <div className="bg-white border rounded-xl p-6 shadow-md lg:col-span-2 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center gap-2 mb-3">
-              <div className="bg-indigo-100 p-2.5 rounded-lg text-indigo-600">
-                <FiCpu size={22} />
-              </div>
-              <h2 className="text-xl font-bold text-gray-800 font-sans">AI Discount Recommendations</h2>
-            </div>
-            <p className="text-gray-500 text-sm font-sans mb-4">
-              Determine customized optimal discount values for specific customers based on purchase behavior.
-            </p>
-
-            <div className="flex gap-3 mb-4">
-              <div className="flex-1">
-                <label className="block text-xs font-semibold text-gray-500 mb-1 font-sans">Customer ID</label>
-                <input 
-                  type="number"
-                  placeholder="e.g. 101"
-                  value={customerId}
-                  onChange={(e) => setCustomerId(e.target.value)}
-                  className="w-full border rounded-lg p-2.5 text-sm font-sans focus:outline-none focus:ring-1 focus:ring-orange-500"
-                />
-              </div>
-              <div className="flex items-end">
-                <button 
-                  onClick={() => handleFetchAiOffer(customerId)}
-                  className="bg-black hover:bg-zinc-800 text-white px-5 py-2.5 rounded-lg text-sm font-semibold font-sans transition cursor-pointer shadow-sm h-[40px] flex items-center justify-center gap-1.5"
-                >
-                  <FiCpu />
-                  <span>Analyze</span>
-                </button>
-              </div>
-            </div>
-
-            {aiLoading && (
-              <div className="py-6 flex justify-center items-center">
-                <div className="animate-spin rounded-full h-6 w-6 border-t-2 border-b-2 border-indigo-500"></div>
-                <span className="ml-2 text-sm text-gray-400 font-sans">Querying prediction models...</span>
-              </div>
-            )}
-
-            {!aiLoading && aiPrediction && (
-              <div className="bg-slate-50 border rounded-lg p-4 font-sans">
-                <div className="flex justify-between items-start mb-3 border-b pb-2">
-                  <h4 className="font-bold text-slate-800">Recommendation for Customer #{aiPrediction.customerId || aiPrediction.CustomerId}</h4>
-                  <span className="text-[10px] bg-slate-200 text-slate-600 px-2 py-0.5 rounded font-mono">
-                    Model: {aiPrediction.modelSource || aiPrediction.ModelSource}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-                  <div className="bg-white p-3 rounded border">
-                    <span className="text-[10px] text-gray-400 block mb-0.5 font-semibold uppercase">Discount recommended</span>
-                    <span className="font-bold text-indigo-600 text-lg">
-                      {aiPrediction.recommendedDiscount !== undefined ? aiPrediction.recommendedDiscount : aiPrediction.RecommendedDiscount}
-                    </span>
-                  </div>
-
-                  <div className="bg-white p-3 rounded border">
-                    <span className="text-[10px] text-gray-400 block mb-0.5 font-semibold uppercase">Apply Coupon Code</span>
-                    <span className="font-mono font-bold text-gray-800 text-base">
-                      {aiPrediction.couponCode !== undefined ? aiPrediction.couponCode : aiPrediction.CouponCode}
-                    </span>
-                  </div>
-
-                  <div className="bg-white p-3 rounded border">
-                    <span className="text-[10px] text-gray-400 block mb-0.5 font-semibold uppercase">Propensity score</span>
-                    <span className="font-bold text-green-600 text-lg">
-                      {Math.round((aiPrediction.confidenceScore !== undefined ? aiPrediction.confidenceScore : aiPrediction.ConfidenceScore) * 100)}% Match
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="bg-orange-50 border border-orange-100 rounded-xl p-6 shadow-md flex flex-col justify-between">
-          <div>
-            <div className="flex items-center gap-2 mb-3">
-              <div className="bg-orange-100 p-2.5 rounded-lg text-orange-600">
-                <FiTrendingUp size={22} />
-              </div>
-              <h2 className="text-xl font-bold text-orange-800 font-sans">Campaign Analytics</h2>
-            </div>
-            <p className="text-orange-950/80 text-sm font-sans mb-4">
-              Promotional codes boost restaurant order frequency by up to 23%. Try creating weekend special deals to clear low-stock ingredients.
-            </p>
-
-            <div className="space-y-3">
-              <div className="bg-white/80 p-3 rounded border border-orange-100 flex justify-between items-center text-xs font-sans text-orange-900">
-                <span>Active campaigns clickthrough</span>
-                <span className="font-bold text-sm">18.4% CTR</span>
-              </div>
-              <div className="bg-white/80 p-3 rounded border border-orange-100 flex justify-between items-center text-xs font-sans text-orange-900">
-                <span>Total Coupon Redemptions</span>
-                <span className="font-bold text-sm">482 times</span>
-              </div>
-            </div>
-          </div>
-
-          <button 
-            onClick={() => setShowAddForm(true)}
-            className="w-full bg-orange-500 hover:bg-orange-600 text-white font-sans font-semibold py-3 px-5 rounded-lg shadow-md transition-colors duration-200 cursor-pointer flex items-center justify-center gap-2"
-          >
-            <span>+ Create New Coupon Code</span>
-          </button>
-        </div>
-      </div> */}
 
       {/* Modals */}
       {showAddForm && (
