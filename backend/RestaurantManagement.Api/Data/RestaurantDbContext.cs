@@ -16,6 +16,7 @@ namespace RestaurantManagement.Api.Data
         public DbSet<Order> Orders => Set<Order>();
         public DbSet<Inventory> Inventories => Set<Inventory>();
         public DbSet<Offer> Offers => Set<Offer>();
+        public DbSet<DynamicComboOffer> DynamicComboOffers => Set<DynamicComboOffer>();
         public DbSet<UserInteraction> UserInteractions => Set<UserInteraction>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
