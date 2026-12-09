@@ -230,6 +230,49 @@ namespace RestaurantManagement.Api.DTOs
         public bool IsActive { get; set; } = true;
     }
 
+    // Dynamic Combo Offer DTOs
+    public class CartOfferItemDto
+    {
+        public int MenuItemId { get; set; }
+        public string ItemName { get; set; } = string.Empty;
+        public decimal Price { get; set; }
+        public int Quantity { get; set; } = 1;
+    }
+
+    public record DynamicComboSuggestionDto(
+        int RuleId,
+        string TriggerItemName,
+        int TargetMenuItemId,
+        string TargetItemName,
+        decimal OriginalPrice,
+        decimal DiscountedPrice,
+        decimal DiscountAmount,
+        string DiscountLabel,
+        string OfferMessage,
+        string? ImageUrl,
+        bool IsAppliedInCart
+    );
+
+    public record DynamicCartOfferResponseDto(
+        List<DynamicComboSuggestionDto> Suggestions,
+        List<DynamicComboSuggestionDto> AppliedDiscounts,
+        decimal TotalDiscount
+    );
+
+    public class CreateDynamicComboOfferDto
+    {
+        [Required]
+        public string TriggerItemKeyword { get; set; } = string.Empty;
+
+        [Required]
+        public string TargetItemKeyword { get; set; } = string.Empty;
+
+        public string DiscountType { get; set; } = "Percentage";
+        public decimal DiscountValue { get; set; }
+        public string OfferMessage { get; set; } = string.Empty;
+        public bool IsActive { get; set; } = true;
+    }
+
     // Staff DTOs
     public class AddStaffDto
     {
