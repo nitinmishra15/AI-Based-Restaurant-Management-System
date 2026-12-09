@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
 using System.IO;
@@ -690,6 +690,121 @@ namespace RestaurantManagement.Api.Services
             }
         }
     }
+    // ==========================================
+    // DYNAMIC COMBO OFFER SERVICE
+    // ==========================================
+    public interface IDynamicComboOfferService
+    {
+        Task<DynamicCartOfferResponseDto> EvaluateCartAsync(List<CartOfferItemDto> cartItems, CancellationToken ct = default);
+        Task<List<DynamicComboOffer>> GetAllRulesAsync(CancellationToken ct = default);
+        Task<DynamicComboOffer> CreateRuleAsync(CreateDynamicComboOfferDto dto, CancellationToken ct = default);
+        Task<bool> DeleteRuleAsync(int id, CancellationToken ct = default);
+    }
+
+    public class DynamicComboOfferService : IDynamicComboOfferService
+    {
+        private readonly RestaurantDbContext _context;
+        public DynamicComboOfferService(RestaurantDbContext context) => _context = context;
+
+        public async Task<DynamicCartOfferResponseDto> EvaluateCartAsync(List<CartOfferItemDto> cartItems, CancellationToken ct = default)
+        {
+            if (cartItems == null || cartItems.Count == 0)
+            {
+                return new DynamicCartOfferResponseDto(new(), new(), 0m);
+            }
+
+            var rules = await _context.DynamicComboOffers
+                .Where(r => r.IsActive)
+                .ToListAsync(ct);
+
+            var menuItems = await _context.MenuItems
+                .Where(m => m.Status)
+                .ToListAsync(ct);
+
+            var results = new List<DynamicComboSuggestionDto>();
+            var seenTargetIds = new HashSet<int>();
+
+            foreach (var rule in rules)
+            {
+                var triggerInCart = cartItems.FirstOrDefault(c =>
+                    !string.IsNullOrWhiteSpace(c.ItemName) &&
+                    c.ItemName.Contains(rule.TriggerItemKeyword, StringComparison.OrdinalIgnoreCase));
+
+                if (triggerInCart == null) continue;
+
+                var targetMenu = menuItems.FirstOrDefault(m =>
+                    m.ItemName.Contains(rule.TargetItemKeyword, StringComparison.OrdinalIgnoreCase));
+
+                if (targetMenu == null || !seenTargetIds.Add(targetMenu.Id)) continue;
+
+                var targetInCart = cartItems.FirstOrDefault(c =>
+                    c.MenuItemId == targetMenu.Id ||
+                    c.ItemName.Contains(rule.TargetItemKeyword, StringComparison.OrdinalIgnoreCase));
+
+                decimal unitDiscount = rule.DiscountType.Equals("Percentage", StringComparison.OrdinalIgnoreCase)
+                    ? Math.Round(targetMenu.Price * (rule.DiscountValue / 100m), 2)
+                    : Math.Min(rule.DiscountValue, targetMenu.Price);
+
+                bool alreadyInCart = targetInCart != null;
+                int pairedCount = alreadyInCart ? Math.Min(triggerInCart.Quantity, targetInCart!.Quantity) : 1;
+                decimal totalRuleDiscount = unitDiscount * Math.Max(1, pairedCount);
+
+                string label = rule.DiscountType.Equals("Percentage", StringComparison.OrdinalIgnoreCase)
+                    ? $"{rule.DiscountValue:0}% OFF"
+                    : $"₹{rule.DiscountValue:0} OFF";
+
+                results.Add(new DynamicComboSuggestionDto(
+                    rule.Id,
+                    triggerInCart.ItemName,
+                    targetMenu.Id,
+                    targetMenu.ItemName,
+                    targetMenu.Price,
+                    Math.Max(0, targetMenu.Price - unitDiscount),
+                    totalRuleDiscount,
+                    label,
+                    string.IsNullOrWhiteSpace(rule.OfferMessage)
+                        ? $"Pair {targetMenu.ItemName} with {triggerInCart.ItemName} & get {label}!"
+                        : rule.OfferMessage,
+                    targetMenu.ImageUrl,
+                    alreadyInCart
+                ));
+            }
+
+            var suggestions = results.Where(r => !r.IsAppliedInCart).ToList();
+            var appliedDiscounts = results.Where(r => r.IsAppliedInCart).ToList();
+            var totalDiscount = appliedDiscounts.Sum(r => r.DiscountAmount);
+
+            return new DynamicCartOfferResponseDto(suggestions, appliedDiscounts, totalDiscount);
+        }
+
+        public async Task<List<DynamicComboOffer>> GetAllRulesAsync(CancellationToken ct = default) =>
+            await _context.DynamicComboOffers.ToListAsync(ct);
+
+        public async Task<DynamicComboOffer> CreateRuleAsync(CreateDynamicComboOfferDto dto, CancellationToken ct = default)
+        {
+            var rule = new DynamicComboOffer
+            {
+                TriggerItemKeyword = dto.TriggerItemKeyword.Trim(),
+                TargetItemKeyword = dto.TargetItemKeyword.Trim(),
+                DiscountType = dto.DiscountType,
+                DiscountValue = dto.DiscountValue,
+                OfferMessage = dto.OfferMessage.Trim(),
+                IsActive = dto.IsActive
+            };
+            _context.DynamicComboOffers.Add(rule);
+            await _context.SaveChangesAsync(ct);
+            return rule;
+        }
+
+        public async Task<bool> DeleteRuleAsync(int id, CancellationToken ct = default)
+        {
+            var rule = await _context.DynamicComboOffers.FindAsync(new object[] { id }, ct);
+            if (rule == null) return false;
+            _context.DynamicComboOffers.Remove(rule);
+            await _context.SaveChangesAsync(ct);
+            return true;
+        }
+    }
 
     // ==========================================
     // AI PREDICTIONS & RECOMMENDATIONS
@@ -704,17 +819,12 @@ namespace RestaurantManagement.Api.Services
         Task<object> GetAsync(string dish, CancellationToken ct = default);
     }
 
-    public interface IOfferPredictionService
-    {
-        Task<object> GetAsync(int customerId, CancellationToken ct = default);
-    }
-
     public interface IInventoryPredictionService
     {
         Task<object> GetAsync(string ingredient, CancellationToken ct = default);
     }
 
-    public class RestaurantAiServices : IRecommendationAiService, IDemandPredictionService, IOfferPredictionService, IInventoryPredictionService
+    public class RestaurantAiServices : IRecommendationAiService, IDemandPredictionService, IInventoryPredictionService
     {
         private readonly RestaurantDbContext _context;
 
@@ -749,20 +859,6 @@ namespace RestaurantManagement.Api.Services
             };
         }
 
-        Task<object> IOfferPredictionService.GetAsync(int customerId, CancellationToken ct)
-        {
-            var result = new
-            {
-                CustomerId = customerId,
-                RecommendedDiscount = 15,
-                CouponCode = "TASTY15",
-                SuggestedCategory = "Indian",
-                ValidityDays = 7,
-                Confidence = 0.91
-            };
-            return Task.FromResult<object>(result);
-        }
-
         Task<object> IInventoryPredictionService.GetAsync(string ingredient, CancellationToken ct)
         {
             var random = new Random(ingredient.GetHashCode());
@@ -780,4 +876,3 @@ namespace RestaurantManagement.Api.Services
             return Task.FromResult<object>(result);
         }
     }
-}
