@@ -620,16 +620,33 @@ namespace RestaurantManagement.Api.Controllers
 
     [ApiController]
     [Route("api/offers")]
-    public class AiOffersController : ControllerBase
+    public class DynamicOffersController : ControllerBase
     {
-        private readonly IOfferPredictionService _service;
-        public AiOffersController(IOfferPredictionService service) => _service = service;
+        private readonly IDynamicComboOfferService _service;
+        public DynamicOffersController(IDynamicComboOfferService service) => _service = service;
 
-        [HttpGet("predict/{customerId:int}")]
-        public async Task<IActionResult> Predict(int customerId, CancellationToken ct)
+        [HttpPost("dynamic-cart")]
+        public async Task<IActionResult> GetDynamicCartOffers([FromBody] List<CartOfferItemDto> cartItems, CancellationToken ct) =>
+            Ok(await _service.EvaluateCartAsync(cartItems, ct));
+
+        [HttpGet("combos")]
+        public async Task<IActionResult> GetAllComboRules(CancellationToken ct) =>
+            Ok(await _service.GetAllRulesAsync(ct));
+
+        [HttpPost("combos")]
+        public async Task<IActionResult> CreateComboRule([FromBody] CreateDynamicComboOfferDto dto, CancellationToken ct)
         {
-            if (customerId <= 0) return BadRequest(new { message = "customerId must be positive." });
-            return Ok(await _service.GetAsync(customerId, ct));
+            if (!ModelState.IsValid) return BadRequest(ModelState);
+            var created = await _service.CreateRuleAsync(dto, ct);
+            return Ok(created);
+        }
+
+        [HttpDelete("combos/{id:int}")]
+        public async Task<IActionResult> DeleteComboRule(int id, CancellationToken ct)
+        {
+            var deleted = await _service.DeleteRuleAsync(id, ct);
+            if (!deleted) return NotFound(new { message = $"Combo rule {id} not found." });
+            return Ok(new { message = "Combo rule deleted." });
         }
     }
 
