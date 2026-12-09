@@ -148,6 +148,30 @@ namespace RestaurantManagement.Api.Models
         public string Status => IsExpired ? "Expired" : (IsCurrentlyActive ? "Active" : "Inactive");
     }
 
+    public class DynamicComboOffer
+    {
+        [Key]
+        public int Id { get; set; }
+
+        [Required]
+        [MaxLength(100)]
+        public string TriggerItemKeyword { get; set; } = string.Empty;
+
+        [Required]
+        [MaxLength(100)]
+        public string TargetItemKeyword { get; set; } = string.Empty;
+
+        [MaxLength(20)]
+        public string DiscountType { get; set; } = "Percentage"; // "Percentage" or "Fixed"
+
+        public decimal DiscountValue { get; set; }
+
+        [MaxLength(250)]
+        public string OfferMessage { get; set; } = string.Empty;
+
+        public bool IsActive { get; set; } = true;
+    }
+
     public class UserInteraction
     {
         [Key]
