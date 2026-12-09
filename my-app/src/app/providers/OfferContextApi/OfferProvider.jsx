@@ -11,7 +11,6 @@ export const OfferProvider = ({ children }) => {
   const [error, setError] = useState(null);
 
   const API_BASE = API_ENDPOINTS.OFFERS;
-  const AI_API_BASE = API_ENDPOINTS.OFFERS_AI;
 
   // Normalize API data to camelCase for the frontend
   const normalizeOffer = (offer) => {
@@ -65,7 +64,6 @@ export const OfferProvider = ({ children }) => {
   // Add a new offer
   const addOffer = async (offerData) => {
     try {
-      // Backend expects: Title, Description, DiscountType, DiscountValue, MinOrderAmount, StartDate, EndDate, CouponCode, ApplicableCategory, IsActive
       const payload = {
         title: offerData.title,
         description: offerData.description || "",
@@ -137,16 +135,22 @@ export const OfferProvider = ({ children }) => {
     }
   };
 
-  // Get AI discount prediction for a customer
-  const getOfferPrediction = async (customerId) => {
+  // Get dynamic combo suggestions & applied discounts for current cart items
+  const getDynamicCartOffers = async (cartItems) => {
     try {
-      const response = await axios.get(`${AI_API_BASE}/predict/${customerId}`);
+      const payload = cartItems.map((item) => ({
+        menuItemId: item.id,
+        itemName: item.name,
+        price: item.price,
+        quantity: item.quantity,
+      }));
+      const response = await axios.post(API_ENDPOINTS.DYNAMIC_OFFERS, payload);
       return { success: true, data: response.data };
     } catch (err) {
-      console.error(`Error fetching AI prediction for customer ${customerId}:`, err);
+      console.error("Error fetching dynamic cart offers:", err);
       return {
         success: false,
-        message: err.response?.data?.message || err.message || "Failed to fetch prediction",
+        message: err.response?.data?.message || err.message || "Failed to fetch dynamic offers",
       };
     }
   };
@@ -169,7 +173,7 @@ export const OfferProvider = ({ children }) => {
         addOffer,
         updateOffer,
         deleteOffer,
-        getOfferPrediction,
+        getDynamicCartOffers,
       }}
     >
       {children}
