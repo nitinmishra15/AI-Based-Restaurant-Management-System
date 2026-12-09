@@ -25,7 +25,7 @@ namespace RestaurantManagement.Api
             {
                 options.AddPolicy("AllowVercelAndLocal", policy =>
                 {
-                    policy.SetIsOriginAllowed(origin => true) // Allows *.vercel.app, localhost, custom domains
+                    policy.SetIsOriginAllowed(origin => true)
                           .AllowAnyMethod()
                           .AllowAnyHeader()
                           .AllowCredentials();
@@ -56,12 +56,12 @@ namespace RestaurantManagement.Api
             builder.Services.AddScoped<IPaymentGatewayService, PaymentGatewayService>();
             builder.Services.AddScoped<IInventoryService, InventoryService>();
             builder.Services.AddScoped<IOfferService, OfferService>();
+            builder.Services.AddScoped<IDynamicComboOfferService, DynamicComboOfferService>();
             builder.Services.AddScoped<IStaffService, StaffService>();
 
             builder.Services.AddScoped<RestaurantAiServices>();
             builder.Services.AddScoped<IRecommendationAiService>(sp => sp.GetRequiredService<RestaurantAiServices>());
             builder.Services.AddScoped<IDemandPredictionService>(sp => sp.GetRequiredService<RestaurantAiServices>());
-            builder.Services.AddScoped<IOfferPredictionService>(sp => sp.GetRequiredService<RestaurantAiServices>());
             builder.Services.AddScoped<IInventoryPredictionService>(sp => sp.GetRequiredService<RestaurantAiServices>());
 
             builder.Services.AddHttpClient<IMenuChatService, MenuChatService>();
@@ -145,6 +145,21 @@ namespace RestaurantManagement.Api
                 {
                     context.Database.EnsureCreated();
 
+                    // Ensure DynamicComboOffers table exists if restaurant.db was created earlier
+                    if (context.Database.IsSqlite())
+                    {
+                        context.Database.ExecuteSqlRaw(@"
+                            CREATE TABLE IF NOT EXISTS DynamicComboOffers (
+                                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                TriggerItemKeyword TEXT NOT NULL,
+                                TargetItemKeyword TEXT NOT NULL,
+                                DiscountType TEXT NOT NULL DEFAULT 'Percentage',
+                                DiscountValue REAL NOT NULL,
+                                OfferMessage TEXT NOT NULL DEFAULT '',
+                                IsActive INTEGER NOT NULL DEFAULT 1
+                            );");
+                    }
+
                     // Seed Staff (Admin & Chef)
                     if (!context.StaffMembers.Any(s => s.Username == "admin"))
                     {
@@ -191,8 +206,9 @@ namespace RestaurantManagement.Api
                         var burgers = new Category { CategoryName = "Burgers" };
                         var drinks = new Category { CategoryName = "Drinks" };
                         var desserts = new Category { CategoryName = "Desserts" };
+                        var snacks = new Category { CategoryName = "Snacks" };
 
-                        context.Categories.AddRange(indian, burgers, drinks, desserts);
+                        context.Categories.AddRange(indian, burgers, drinks, desserts, snacks);
                         context.SaveChanges();
 
                         var items = new List<MenuItem>
@@ -200,11 +216,40 @@ namespace RestaurantManagement.Api
                             new MenuItem { ItemName = "Butter Chicken", Price = 350.00m, Description = "Rich and creamy classic Indian chicken dish", Status = true, CategoryId = indian.Id, ImageUrl = "https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?w=500" },
                             new MenuItem { ItemName = "Dal Makhani", Price = 240.00m, Description = "Slow cooked black lentils with cream and butter", Status = true, CategoryId = indian.Id, ImageUrl = "https://images.unsplash.com/photo-1626132647523-66f5bf380027?w=500" },
                             new MenuItem { ItemName = "Masala Chai", Price = 40.00m, Description = "Spiced Indian tea with aromatic spices", Status = true, CategoryId = drinks.Id, ImageUrl = "https://images.unsplash.com/photo-1576092768241-dec231879fc3?w=500" },
+                            new MenuItem { ItemName = "Cold Drink", Price = 60.00m, Description = "Chilled refreshing cola beverage", Status = true, CategoryId = drinks.Id, ImageUrl = "https://images.unsplash.com/photo-1622483767028-3f66f32aef97?w=500" },
                             new MenuItem { ItemName = "Gulab Jamun", Price = 80.00m, Description = "Sweet milk dumplings dipped in fragrant rose syrup", Status = true, CategoryId = desserts.Id, ImageUrl = "https://images.unsplash.com/photo-1589301760014-d929f3979dbc?w=500" },
-                            new MenuItem { ItemName = "Cheese Burger", Price = 120.00m, Description = "Juicy patty with melted cheese, lettuce, and secret sauce", Status = true, CategoryId = burgers.Id, ImageUrl = "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=500" }
+                            new MenuItem { ItemName = "Cheese Burger", Price = 120.00m, Description = "Juicy patty with melted cheese, lettuce, and secret sauce", Status = true, CategoryId = burgers.Id, ImageUrl = "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=500" },
+                            new MenuItem { ItemName = "Namkeen", Price = 50.00m, Description = "Crispy spiced Indian savory snack", Status = true, CategoryId = snacks.Id, ImageUrl = "https://images.unsplash.com/photo-1601050690597-df056fb4ce78?w=500" },
+                            new MenuItem { ItemName = "Biscuit", Price = 30.00m, Description = "Crunchy tea-time butter biscuits", Status = true, CategoryId = snacks.Id, ImageUrl = "https://images.unsplash.com/photo-1558961363-fa8fdf82db35?w=500" }
                         };
 
                         context.MenuItems.AddRange(items);
+                        context.SaveChanges();
+                    }
+                    else
+                    {
+                        // Ensure Cold Drink, Namkeen, and Biscuit exist in an existing DB
+                        var drinksCat = context.Categories.FirstOrDefault(c => c.CategoryName == "Drinks") ?? context.Categories.First();
+                        var snacksCat = context.Categories.FirstOrDefault(c => c.CategoryName == "Snacks");
+                        if (snacksCat == null)
+                        {
+                            snacksCat = new Category { CategoryName = "Snacks" };
+                            context.Categories.Add(snacksCat);
+                            context.SaveChanges();
+                        }
+
+                        if (!context.MenuItems.Any(m => m.ItemName.Contains("Cold Drink")))
+                        {
+                            context.MenuItems.Add(new MenuItem { ItemName = "Cold Drink", Price = 60.00m, Description = "Chilled refreshing cola beverage", Status = true, CategoryId = drinksCat.Id, ImageUrl = "https://images.unsplash.com/photo-1622483767028-3f66f32aef97?w=500" });
+                        }
+                        if (!context.MenuItems.Any(m => m.ItemName.Contains("Namkeen")))
+                        {
+                            context.MenuItems.Add(new MenuItem { ItemName = "Namkeen", Price = 50.00m, Description = "Crispy spiced Indian savory snack", Status = true, CategoryId = snacksCat.Id, ImageUrl = "https://images.unsplash.com/photo-1601050690597-df056fb4ce78?w=500" });
+                        }
+                        if (!context.MenuItems.Any(m => m.ItemName.Contains("Biscuit")))
+                        {
+                            context.MenuItems.Add(new MenuItem { ItemName = "Biscuit", Price = 30.00m, Description = "Crunchy tea-time butter biscuits", Status = true, CategoryId = snacksCat.Id, ImageUrl = "https://images.unsplash.com/photo-1558961363-fa8fdf82db35?w=500" });
+                        }
                     }
 
                     // Seed Inventory
@@ -252,6 +297,58 @@ namespace RestaurantManagement.Api
                         );
                     }
 
+                    // Seed Dynamic Combo Offers
+                    if (!context.DynamicComboOffers.Any())
+                    {
+                        context.DynamicComboOffers.AddRange(
+                            new DynamicComboOffer
+                            {
+                                TriggerItemKeyword = "Burger",
+                                TargetItemKeyword = "Cold Drink",
+                                DiscountType = "Percentage",
+                                DiscountValue = 20,
+                                OfferMessage = "Ordered a Burger? Add Cold Drink & get 20% OFF!",
+                                IsActive = true
+                            },
+                            new DynamicComboOffer
+                            {
+                                TriggerItemKeyword = "Chai",
+                                TargetItemKeyword = "Namkeen",
+                                DiscountType = "Percentage",
+                                DiscountValue = 25,
+                                OfferMessage = "Enjoying Chai? Pair with Namkeen & get 25% OFF!",
+                                IsActive = true
+                            },
+                            new DynamicComboOffer
+                            {
+                                TriggerItemKeyword = "Chai",
+                                TargetItemKeyword = "Biscuit",
+                                DiscountType = "Percentage",
+                                DiscountValue = 20,
+                                OfferMessage = "Add Biscuit with your Chai & get 20% OFF!",
+                                IsActive = true
+                            },
+                            new DynamicComboOffer
+                            {
+                                TriggerItemKeyword = "Butter Chicken",
+                                TargetItemKeyword = "Gulab Jamun",
+                                DiscountType = "Percentage",
+                                DiscountValue = 30,
+                                OfferMessage = "Complete your meal! Add Gulab Jamun at 30% OFF!",
+                                IsActive = true
+                            },
+                            new DynamicComboOffer
+                            {
+                                TriggerItemKeyword = "Dal Makhani",
+                                TargetItemKeyword = "Chai",
+                                DiscountType = "Fixed",
+                                DiscountValue = 10,
+                                OfferMessage = "Add Masala Chai with Dal Makhani & get ₹10 OFF!",
+                                IsActive = true
+                            }
+                        );
+                    }
+
                     context.SaveChanges();
                 }
                 catch (Exception ex)
@@ -268,7 +365,6 @@ namespace RestaurantManagement.Api
                 c.RoutePrefix = "swagger";
             });
 
-            // Static files folder for uploads and dish images
             var imagesDir = Path.Combine(app.Environment.WebRootPath ?? Directory.GetCurrentDirectory(), "images");
             if (!Directory.Exists(imagesDir))
             {
@@ -277,13 +373,10 @@ namespace RestaurantManagement.Api
 
             app.UseStaticFiles();
             app.UseRouting();
-
             app.UseCors("AllowVercelAndLocal");
-
             app.UseAuthentication();
             app.UseAuthorization();
 
-            // Health check root endpoint
             app.MapGet("/", () => Results.Ok(new
             {
                 Status = "Healthy",
@@ -294,7 +387,6 @@ namespace RestaurantManagement.Api
             }));
 
             app.MapControllers();
-
             app.Run();
         }
     }
